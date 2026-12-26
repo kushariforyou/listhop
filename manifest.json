@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "ListHop: Marketplace to Kijiji",
+  "version": "1.0.1",
+  "description": "Copies your Facebook Marketplace listings into Kijiji's post-ad form, one at a time or in a batch. You click Post.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "https://*.fbcdn.net/*",
+    "https://www.kijiji.ca/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Open the ListHop queue" },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_scripts": [
+    { "matches": ["https://www.facebook.com/*"], "js": ["fb-parse.js", "fb-hook.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://www.facebook.com/*"], "js": ["fb-parse.js", "facebook.js"], "run_at": "document_idle" },
+    { "matches": ["https://www.kijiji.ca/*"], "js": ["kijiji.js"], "run_at": "document_idle" }
+  ]
+}

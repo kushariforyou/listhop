@@ -265,3 +265,37 @@ export function suggestCategory(title) {
   const hit = RULES.find(([re]) => re.test(title));
   return hit ? String(hit[1]) : '';
 }
+
+// Facebook's own category names, in the order its menu shows them. "Vehicles" is left out: it uses a different form.
+export const FB_CATEGORIES = [
+  ['Home & Garden', ['Tools', 'Furniture', 'Household', 'Garden', 'Appliances']],
+  ['Entertainment', ['Video Games', 'Books, Movies & Music']],
+  ['Clothing & Accessories', ['Bags & Luggage', "Women's clothing & shoes", "Men's clothing & shoes", 'Jewelry & Accessories']],
+  ['Family', ['Health & beauty', 'Pet Supplies', 'Baby & kids', 'Toys & Games']],
+  ['Electronics', ['Electronics & computers', 'Mobile phones']],
+  ['Hobbies', ['Bicycles', 'Arts & Crafts', 'Sports & Outdoors', 'Auto parts', 'Musical Instruments', 'Antiques & Collectibles']],
+  ['Classifieds', ['Garage Sale', 'Miscellaneous']]
+];
+const TO_FB = {
+  Audio: 'Electronics & computers', 'Baby Items': 'Baby & kids', Bikes: 'Bicycles', Books: 'Books, Movies & Music',
+  'Business & Industrial': 'Miscellaneous', Computers: 'Electronics & computers', 'Computer Accessories': 'Electronics & computers',
+  Electronics: 'Electronics & computers', Furniture: 'Furniture', 'Home Appliances': 'Appliances', 'Home - Indoor': 'Household',
+  'Home - Outdoor & Garden': 'Garden', 'Home Renovation Materials': 'Household', 'Musical Instruments': 'Musical Instruments',
+  Phones: 'Mobile phones', 'Sporting Goods & Exercise': 'Sports & Outdoors', Tools: 'Tools', 'TVs & Video': 'Electronics & computers',
+  'Video Games & Consoles': 'Video Games', 'Arts & Collectibles': 'Antiques & Collectibles', 'Bags & Luggage': 'Bags & Luggage',
+  'Cameras & Camcorders': 'Electronics & computers', 'CDs, DVDs & Blu-ray': 'Books, Movies & Music', 'Garage Sales': 'Garage Sale',
+  'Health & Special Needs': 'Health & beauty', 'Hobbies & Crafts': 'Arts & Crafts', 'Jewellery & Watches': 'Jewelry & Accessories',
+  'Toys & Games': 'Toys & Games', Other: 'Miscellaneous'
+};
+export function facebookCategory(kijijiId) {
+  const name = CATEGORIES.find(([id]) => id === kijijiId)?.[1];
+  if (!name) return '';
+  const [group, leaf = ''] = name.split(' > ');
+  if (group === 'Clothing') {
+    if (/Bags/.test(leaf)) return 'Bags & Luggage';
+    if (/^Men/.test(leaf)) return "Men's clothing & shoes";
+    if (/^Women|Wedding/.test(leaf)) return "Women's clothing & shoes";
+    return /Kids/.test(leaf) ? 'Baby & kids' : '';
+  }
+  return TO_FB[group] || '';
+}

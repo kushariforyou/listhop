@@ -1,4 +1,4 @@
-// Keeps the queue and hands listings to the Kijiji tab. All queue writes go through here, one at a time.
+// Keeps the queue and hands listings to the tab being filled. All queue writes go through here, one at a time.
 const QUEUE_PAGE = chrome.runtime.getURL('queue.html');
 let chain = Promise.resolve();
 const locked = (fn) => (chain = chain.then(fn, fn));
@@ -24,12 +24,14 @@ async function openQueue() {
 chrome.action.onClicked.addListener(openQueue);
 
 const canFill = (i) => i.status === 'ready' && i.edit.title.trim() && i.edit.categoryId
-  && (i.edit.priceType !== 'FIXED' || Number(i.edit.price) > 0);
+  && (i.edit.priceType !== 'FIXED' || Number(i.edit.price) > 0) && (i.to !== 'facebook' || i.edit.condition);
+const formUrl = (i) => (i.to === 'facebook' ? 'https://www.facebook.com/marketplace/create/item'
+  : `https://www.kijiji.ca/p-post-ad.html?categoryId=${encodeURIComponent(i.edit.categoryId)}`);
 
 async function openNext(tabId) {
   const next = (await getQueue()).find(canFill);
   if (!next) { await setRun(null); return { done: true }; }
-  const url = `https://www.kijiji.ca/p-post-ad.html?categoryId=${encodeURIComponent(next.edit.categoryId)}`;
+  const url = formUrl(next);
   let tab;
   if (tabId != null) {
     // Claim the listing before navigating, so the new page finds it.
@@ -48,7 +50,7 @@ const remaining = async () => (await getQueue()).filter(canFill).length;
 
 async function imageData(url) {
   const u = new URL(url);
-  if (u.protocol !== 'https:' || !u.hostname.endsWith('.fbcdn.net')) throw new Error('Unexpected photo address');
+  if (u.protocol !== 'https:' || !(u.hostname.endsWith('.fbcdn.net') || u.hostname === 'media.kijiji.ca')) throw new Error('Unexpected photo address');
   const r = await fetch(u.href);
   if (!r.ok) throw new Error(`Photo download failed (${r.status})`);
   const type = r.headers.get('content-type') || 'image/jpeg';
@@ -65,7 +67,7 @@ const handlers = {
         const old = q.find((x) => x.id === it.id);
         if (old && ['new', 'ready', 'filling'].includes(old.status)) continue;
         q = q.filter((x) => x.id !== it.id);
-        q.push({ id: it.id, status: 'new', title: it.title || '', thumb: it.thumb || '' });
+        q.push({ id: it.id, to: it.to, url: it.url || '', mine: !!it.mine, status: 'new', title: it.title || '', thumb: it.thumb || '' });
       }
       return q;
     });
@@ -78,7 +80,7 @@ const handlers = {
     const tab = run && await chrome.tabs.get(run.tabId).catch(() => null);
     if (tab) {
       await chrome.windows.update(tab.windowId, { focused: true });
-      const midAd = run.state !== 'posted' && /^https:\/\/([\w-]+\.)*kijiji\.ca\//.test(tab.url || tab.pendingUrl || '');
+      const midAd = run.state !== 'posted' && /^https:\/\/([\w-]+\.)*(kijiji\.ca|facebook\.com)\//.test(tab.url || tab.pendingUrl || '');
       if (midAd) { await chrome.tabs.update(tab.id, { active: true }); return { already: true }; }
       await release(run);               // finished, or that tab has gone somewhere else
       return openNext(run.state === 'posted' ? tab.id : null);
@@ -89,12 +91,12 @@ const handlers = {
   openQueue,
   image: ({ url }) => imageData(url),
 
-  // From the Kijiji tab
-  async job(_m, tabId) {
+  // From the tab being filled
+  async job({ site }, tabId) {
     const run = await getRun();
     if (!run || run.tabId !== tabId) return null;
     const item = (await getQueue()).find((i) => i.id === run.id);
-    return item ? { item, state: run.state, remaining: await remaining() } : null;
+    return item && (item.to || 'kijiji') === site ? { item, state: run.state, remaining: await remaining() } : null;
   },
   async setState({ state }, tabId) {
     const run = await getRun();
@@ -103,7 +105,10 @@ const handlers = {
   async posted(_m, tabId) {
     const run = await getRun();
     if (run?.tabId !== tabId) return;
+    if (run.state === 'posted') return;
     await patchItem(run.id, { status: 'posted', postedAt: Date.now() });
+    const item = (await getQueue()).find((i) => i.id === run.id);
+    if (item) await remember([item]);
     await setRun({ ...run, state: 'posted' });
   },
   async next({ skip }, tabId) {
@@ -118,6 +123,13 @@ const handlers = {
   }
 };
 
+// What was copied where, so the queue can warn before the same thing is posted twice.
+const remember = (items) => locked(async () => {
+  const { history } = await chrome.storage.local.get({ history: [] });
+  const add = items.map((i) => ({ id: i.id, to: i.to || 'kijiji', titles: [...new Set([i.edit?.title, i.listing?.title].filter(Boolean))], at: i.postedAt || Date.now() }));
+  await chrome.storage.local.set({ history: [...history, ...add].slice(-500) });
+});
+
 async function release(run) {
   await editQueue((q) => q.map((i) => (i.id === run.id && i.status === 'filling' ? { ...i, status: 'ready' } : i)));
   await setRun(null);
@@ -126,7 +138,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const run = await getRun();
   if (run?.tabId === tabId) await release(run);
 });
-// The Kijiji tab does not survive a browser restart, so neither should "filling".
+// That tab does not survive a browser restart, so neither should "filling".
 chrome.runtime.onStartup.addListener(() => editQueue((q) => q.map((i) => (i.status === 'filling' ? { ...i, status: 'ready' } : i))));
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -136,9 +148,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
-// 1.0.0 left some prices blank. Fill those in for listings already in the queue.
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason !== 'update') return;
-  editQueue((q) => q.map((i) => (i.edit?.priceType === 'FIXED' && !i.edit.price && i.listing?.amount > 0
-    ? { ...i, edit: { ...i.edit, price: String(i.listing.amount) } } : i)));
+// Versions before 1.1 kept no history: start it from what the queue shows as submitted.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  const { history } = await chrome.storage.local.get('history');
+  if (reason === 'update' && !history) await remember((await getQueue()).filter((i) => i.status === 'posted'));
 });

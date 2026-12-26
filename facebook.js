@@ -1,7 +1,7 @@
+// Reads Marketplace listings, and adds the Copy button to listings and tick boxes to your selling page.
 (() => {
   const TAG = 'listhop';
   const known = new Map();      // listing ID -> summary
-  const picked = new Map();     // listing ID -> summary
   const scripts = new WeakSet();
   const ITEM = /^\/marketplace\/(?:[^/]+\/)?item\/(\d+)/;
   const SELLING = /^\/marketplace\/(?:you|profile)\/selling/;
@@ -45,47 +45,6 @@
     return true;
   });
 
-  // ---------- UI ----------
-  const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:2147483000;display:none';
-  const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>
-    .bar{display:flex;gap:8px;align-items:center;font:600 14px/1 system-ui,sans-serif;background:#1f1b3a;color:#fff;
-      padding:10px 10px 10px 16px;border-radius:12px;box-shadow:0 6px 24px #0005}
-    button{font:inherit;border:0;border-radius:8px;padding:11px 14px;cursor:pointer;background:#fff;color:#1f1b3a}
-    button.quiet{background:#ffffff1f;color:#fff}
-    button:disabled{opacity:.45;cursor:default}
-    button:focus-visible{outline:3px solid #8fd6a5;outline-offset:2px}
-  </style><div class="bar" role="region" aria-label="ListHop">
-    <span id="msg" aria-live="polite"></span>
-    <button class="quiet" id="all">Select all</button><button id="go"></button></div>`;
-  const $ = (id) => root.getElementById(id);
-  document.documentElement.append(host);
-
-  let sending = false;
-  async function enqueue(items) {
-    sending = true;
-    try {
-      await chrome.runtime.sendMessage({ type: 'enqueue', items });
-      picked.clear();
-    } catch {
-      $('msg').textContent = 'ListHop was updated. Reload this page.';
-      host.dataset.stale = '1';
-    }
-    sending = false;
-    tick();
-  }
-  $('go').onclick = () => {
-    const m = location.pathname.match(ITEM);
-    if (m) enqueue([known.get(m[1]) || { id: m[1], title: '', thumb: '' }]);
-    else enqueue([...picked.values()]);
-  };
-  $('all').onclick = () => {
-    const boxes = [...document.querySelectorAll('input[data-listhop]')];
-    const on = boxes.some((b) => !b.checked);
-    boxes.forEach((b) => { if (b.checked !== on) b.click(); });
-  };
-
   // Find the listing cards on screen and work out which ID each one is.
   function cards() {
     const main = document.querySelector('[role="main"]') || document.body;
@@ -95,7 +54,7 @@
     const list = [...known.values()];
     const titled = buttons.filter((b) => list.some((l) => l.title && b.getAttribute('aria-label').startsWith(l.title)));
     for (const b of titled) {
-      const box = cardOf(b, titled, main);
+      const box = __lh.cardOf(b, titled.filter((o) => o !== b && !b.contains(o) && !o.contains(b)), main);
       if (box.querySelector('input[data-listhop]')) continue;
       const label = b.getAttribute('aria-label');
       const files = [...box.querySelectorAll('img')].map((i) => __listhop.fileName(i.currentSrc || i.src)).filter(Boolean);
@@ -110,57 +69,13 @@
     }
     return out;
   }
-  function cardOf(button, all, main) {
-    let el = button;
-    while (el.parentElement && el.parentElement !== main) {
-      const p = el.parentElement;
-      if (p.offsetHeight > button.offsetHeight + 160 || all.some((o) => o !== button && !button.contains(o) && !o.contains(button) && p.contains(o))) break;
-      el = p;
-    }
-    return el;
-  }
-  function addBox({ box, listing }) {
-    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
-    const wrap = document.createElement('label');
-    wrap.title = 'Select for Kijiji';
-    wrap.style.cssText = 'position:absolute;top:8px;left:8px;z-index:5;width:34px;height:34px;display:grid;place-items:center;background:#fff;border-radius:8px;box-shadow:0 1px 6px #0006;cursor:pointer';
-    const c = document.createElement('input');
-    c.type = 'checkbox';
-    c.dataset.listhop = listing.id;
-    c.setAttribute('aria-label', `Select ${listing.title} for Kijiji`);
-    c.style.cssText = 'width:20px;height:20px;margin:0;cursor:pointer;accent-color:#373373';
-    c.checked = picked.has(listing.id);
-    c.onchange = () => { c.checked ? picked.set(listing.id, listing) : picked.delete(listing.id); tick(); };
-    wrap.onclick = (e) => e.stopPropagation();
-    wrap.append(c);
-    box.append(wrap);
-  }
-
-  function tick() {
-    if (host.dataset.stale || sending) return;
-    const item = location.pathname.match(ITEM);
-    const selling = SELLING.test(location.pathname);
-    host.style.display = item || selling ? 'block' : 'none';
-    if (!item && !selling) { picked.clear(); return; }
-    readEmbedded();
-    if (item) {
-      $('msg').textContent = 'This listing';
-      $('all').style.display = 'none';
-      $('go').textContent = 'Copy to Kijiji';
-      $('go').disabled = false;
-      return;
-    }
-    cards().forEach(addBox);
-    const boxes = [...document.querySelectorAll('input[data-listhop]')];
-    boxes.forEach((b) => { b.checked = picked.has(b.dataset.listhop); });
-    const n = picked.size;
-    $('msg').textContent = boxes.length ? (n ? `${n} selected` : 'Tick listings to copy') : 'Looking for your listings…';
-    $('all').style.display = boxes.length > 1 ? '' : 'none';
-    $('all').textContent = boxes.every((b) => b.checked) ? 'Clear' : 'Select all';
-    $('go').textContent = 'Copy to Kijiji';
-    $('go').disabled = !n;
-  }
+  __lh.copyBar({
+    to: 'kijiji',
+    itemText: 'This listing',
+    emptyText: 'Looking for your listings…',
+    item: () => { const id = location.pathname.match(ITEM)?.[1]; return id && (known.get(id) || { id, title: '', thumb: '' }); },
+    isList: () => SELLING.test(location.pathname),
+    cards: () => { readEmbedded(); return cards(); }
+  });
   window.postMessage({ source: TAG, kind: 'request' }, location.origin);
-  tick();
-  setInterval(tick, 1000);
 })();

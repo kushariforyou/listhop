@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>ListHop queue</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="queue.css"></head>
-<body><header><h1>Kijiji queue</h1><button id="clear" class="plain" hidden>Clear finished</button></header>
+<body><header><h1>Listings to copy</h1><button id="clear" class="plain" hidden>Clear finished</button></header>
 <main><div id="empty" hidden><h2>Nothing queued yet</h2>
-<p>Open one of your Marketplace listings and press <b>Copy to Kijiji</b>, or tick several on your selling page.</p>
-<a class="btn main" href="https://www.facebook.com/marketplace/you/selling" target="_blank" rel="noreferrer">Open my Facebook listings</a></div>
+<p>Open one of your listings on Marketplace or Kijiji and press <b>Copy</b>, or tick several on the page that lists them all.</p>
+<div class="links"><a class="btn main" href="https://www.facebook.com/marketplace/you/selling" target="_blank" rel="noreferrer">My Facebook listings</a>
+<a class="btn main" href="https://www.kijiji.ca/m-my-ads/active/1" target="_blank" rel="noreferrer">My Kijiji ads</a></div></div>
 <ol id="list"></ol></main>
 <footer id="foot" hidden><p id="summary" aria-live="polite"></p><button id="start" class="btn main">Fill first ad</button></footer>
 <script type="module" src="queue.js"></script></body></html>

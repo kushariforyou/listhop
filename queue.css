@@ -9,6 +9,7 @@ h1{font-size:26px;letter-spacing:-.02em;margin:0 0 12px}h2{font-size:18px;margin
 .thumb{width:112px;height:112px;object-fit:cover;border-radius:8px;background:var(--line)}
 .count{font-size:13px;color:var(--soft);text-align:center;margin-top:4px}
 .top{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.links{display:flex;flex-wrap:wrap;gap:10px}.route{display:block;font-size:13px;color:var(--soft)}
 .status{font-weight:600;font-size:13px}.status.posted{color:var(--good)}.status.error{color:var(--bad)}
 .done .body h2{font-size:16px}
 .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;border:0;margin:6px 0 0;padding:0;min-width:0}
